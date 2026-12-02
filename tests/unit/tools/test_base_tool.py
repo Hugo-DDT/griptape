@@ -7,6 +7,7 @@ import pytest
 from attrs import define
 from schema import Or, Schema, SchemaMissingKeyError
 
+from griptape.artifacts.error_artifact import ErrorArtifact
 from griptape.artifacts.info_artifact import InfoArtifact
 from griptape.common import ToolAction
 from griptape.tasks import ActionsSubtask, PromptTask
@@ -323,3 +324,22 @@ class TestBaseTool:
         result = tool.run(tool.no_result, ActionsSubtask("foo"), ToolAction(input={"values": {}}, name="", tag=""))
         assert isinstance(result, InfoArtifact)
         assert result.value == "Tool returned an empty value"
+
+    def test_partial_output_memory_omits_unlisted_activity(self):
+        @define
+        class PartialMemoryTool(BaseTool):
+            @activity({"description": "First activity"})
+            def first(self, values: dict) -> InfoArtifact:
+                return InfoArtifact("from-first")
+
+            @activity({"description": "Second activity"})
+            def second(self, values: dict) -> InfoArtifact:
+                return InfoArtifact("from-second")
+
+        tool = PartialMemoryTool(output_memory={"first": [defaults.text_task_memory("Memory1")]})
+
+        result = tool.run(tool.second, ActionsSubtask("foo"), ToolAction(input={}, name="", tag=""))
+
+        assert not isinstance(result, ErrorArtifact)
+        assert isinstance(result, InfoArtifact)
+        assert result.value == "from-second"
